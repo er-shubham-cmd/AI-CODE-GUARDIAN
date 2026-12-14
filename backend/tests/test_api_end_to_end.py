@@ -34,3 +34,16 @@ def test_full_end_to_end_samples_and_capabilities(client: TestClient, auth_heade
     clean_data = clean_resp.json()
     assert clean_data["critical_count"] == 0
     assert clean_data["quality_score"] > buggy_data["quality_score"]
+
+
+def test_database_url_normalization_for_render_postgres():
+    from app.core.config import Settings
+
+    s1 = Settings(DATABASE_URL="postgres://user:pass@host:5432/dbname")
+    assert s1.DATABASE_URL == "postgresql+psycopg://user:pass@host:5432/dbname"
+
+    s2 = Settings(DATABASE_URL="postgresql://user:pass@host:5432/dbname")
+    assert s2.DATABASE_URL == "postgresql+psycopg://user:pass@host:5432/dbname"
+
+    s3 = Settings(DATABASE_URL="sqlite:///./local.db")
+    assert s3.DATABASE_URL == "sqlite:///./local.db"
