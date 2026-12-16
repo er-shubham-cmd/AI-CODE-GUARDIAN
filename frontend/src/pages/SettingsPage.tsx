@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Cpu, ShieldCheck } from "lucide-react";
-import { Badge, Button, Card, CardHeader, Input, Select } from "@/components/ui/Primitives";
+import { CheckCircle2, Cpu } from "lucide-react";
+import { Badge, Button, Card, CardHeader, ErrorBanner, Input, Select } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 
@@ -12,6 +12,13 @@ export function SettingsPage() {
   const [aiProvider, setAiProvider] = useState(user?.preferred_ai_provider || "auto");
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullName(user?.full_name || "");
+    setStoreSourceCode(user?.store_source_code ?? false);
+    setAiProvider(user?.preferred_ai_provider || "auto");
+  }, [user?.full_name, user?.store_source_code, user?.preferred_ai_provider]);
 
   const { data: caps } = useQuery({
     queryKey: ["capabilities"],
@@ -22,6 +29,7 @@ export function SettingsPage() {
     e.preventDefault();
     setSaving(true);
     setSavedMsg(null);
+    setError(null);
     try {
       await api.updateProfile({
         full_name: fullName,
@@ -30,6 +38,8 @@ export function SettingsPage() {
       });
       await refreshUser();
       setSavedMsg("Settings saved successfully.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to save settings");
     } finally {
       setSaving(false);
     }
@@ -48,6 +58,7 @@ export function SettingsPage() {
         <Card>
           <CardHeader title="User Preferences & Privacy Controls" />
           <form onSubmit={handleSave} className="space-y-4 p-5">
+            <ErrorBanner message={error} />
             {savedMsg && (
               <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
                 <CheckCircle2 className="h-4 w-4" /> {savedMsg}

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -21,7 +21,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge, Button, Card, CardHeader, StatCard } from "@/components/ui/Primitives";
+import { Badge, Button, Card, CardHeader, ErrorBanner, StatCard } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 
@@ -36,6 +36,7 @@ const SEV_COLORS: Record<string, string> = {
 export function OverviewPage() {
   const { setWorkspace } = useAuth();
   const navigate = useNavigate();
+  const [openError, setOpenError] = useState<string | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["dashboard-stats"],
@@ -43,16 +44,21 @@ export function OverviewPage() {
   });
 
   const openAnalysis = async (analysisId: number) => {
-    const detail = await api.getAnalysis(analysisId);
-    const stored = detail.code_versions[0]?.original_code_stored;
-    setWorkspace((prev) => ({
-      ...prev,
-      activeAnalysis: detail,
-      filename: detail.filename,
-      language: detail.language,
-      code: stored ?? prev.code,
-    }));
-    navigate("/dashboard/bugs");
+    setOpenError(null);
+    try {
+      const detail = await api.getAnalysis(analysisId);
+      const stored = detail.code_versions[0]?.original_code_stored;
+      setWorkspace((prev) => ({
+        ...prev,
+        activeAnalysis: detail,
+        filename: detail.filename,
+        language: detail.language,
+        code: stored ?? prev.code,
+      }));
+      navigate("/dashboard/bugs");
+    } catch (err: any) {
+      setOpenError(err?.message || "Failed to load analysis");
+    }
   };
 
   if (isLoading) {
@@ -82,6 +88,8 @@ export function OverviewPage() {
           </Button>
         </Link>
       </div>
+
+      <ErrorBanner message={openError} />
 
       {/* Stat Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

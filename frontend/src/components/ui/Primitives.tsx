@@ -172,3 +172,12 @@ export function StatCard({
     </Card>
   );
 }
+
+export function ErrorBanner({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+      {message}
+    </div>
+  );
+}

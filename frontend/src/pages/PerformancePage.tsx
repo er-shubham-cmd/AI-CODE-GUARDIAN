@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge, Button, Card, CardHeader, StatCard } from "@/components/ui/Primitives";
+import { Badge, Button, Card, CardHeader, ErrorBanner, StatCard } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 import type { PerformanceResponse } from "@/types";
@@ -20,9 +20,11 @@ export function PerformancePage() {
   const { workspace } = useAuth();
   const [data, setData] = useState<PerformanceResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const runPerf = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.performanceAnalyze({
         code: workspace.code,
@@ -30,6 +32,8 @@ export function PerformancePage() {
         filename: workspace.filename,
       });
       setData(res);
+    } catch (err: any) {
+      setError(err?.message || "Performance analysis failed");
     } finally {
       setLoading(false);
     }
@@ -48,6 +52,8 @@ export function PerformancePage() {
           <Activity className="h-4 w-4" /> {loading ? "Analyzing..." : "Analyze Performance"}
         </Button>
       </div>
+
+      <ErrorBanner message={error} />
 
       {data && (
         <>

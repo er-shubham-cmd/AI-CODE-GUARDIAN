@@ -94,7 +94,7 @@ export function AnalyzerPage() {
         } else if (selectedFiles.length === 1) {
           const form = new FormData();
           form.append("file", selectedFiles[0].file);
-          form.append("language", selectedFiles[0].language);
+          form.append("language", workspace.language || selectedFiles[0].language);
           form.append("project_name", projectName);
           form.append("analysis_type", analysisType);
           form.append("include_ai", String(includeAi));

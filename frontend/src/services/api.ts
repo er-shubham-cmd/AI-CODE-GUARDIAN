@@ -15,6 +15,17 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 const TOKEN_KEY = "acg_access_token";
+const REQUEST_TIMEOUT_MS = 75000;
+
+export class ApiError extends Error {
+  status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -38,10 +49,28 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const resp = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers,
+      signal: init.signal ?? controller.signal,
+    });
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new ApiError(
+        "Request timed out waiting for the backend server. On free-tier hosting, cold startup can take ~50 seconds — please retry."
+      );
+    }
+    throw new ApiError(
+      "Unable to connect to the backend API. On free-tier hosting, the server may still be waking up or blocking cross-origin requests — please retry in a few seconds."
+    );
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (!resp.ok) {
     let message = `Request failed (${resp.status})`;
@@ -53,12 +82,22 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // ignore non-json body
     }
-    throw new Error(message);
+    throw new ApiError(message, resp.status);
   }
   return resp.json() as Promise<T>;
 }
 
 export const api = {
+  warmup: async (): Promise<boolean> => {
+    if (typeof fetch !== "function") return false;
+    try {
+      const resp = await fetch(`${API_BASE}/capabilities`);
+      return resp.ok;
+    } catch {
+      return false;
+    }
+  },
+
   capabilities: () => request<CapabilitiesResponse>("/capabilities"),
 
   register: (payload: {
@@ -234,7 +273,14 @@ export const api = {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!resp.ok) {
-      throw new Error(`Failed to download ${format.toUpperCase()} report`);
+      let detail = `Failed to download ${format.toUpperCase()} report (${resp.status})`;
+      try {
+        const err = await resp.json();
+        if (err?.detail) detail = String(err.detail);
+      } catch {
+        // ignore non-json body
+      }
+      throw new ApiError(detail, resp.status);
     }
     const blob = await resp.blob();
     const url = URL.createObjectURL(blob);

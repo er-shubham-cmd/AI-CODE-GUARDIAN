@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Eye, FileDown, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Card, Input, Select } from "@/components/ui/Primitives";
+import { Badge, Button, Card, ErrorBanner, Input, Select } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 
@@ -14,35 +14,60 @@ export function HistoryPage() {
   const [search, setSearch] = useState("");
   const [language, setLanguage] = useState("all");
   const [severity, setSeverity] = useState("all");
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error: queryError } = useQuery({
     queryKey: ["history-list", search, language, severity],
     queryFn: () => api.listHistory({ search, language, severity }),
   });
 
   const openReport = async (id: number) => {
-    const detail = await api.getAnalysis(id);
-    const stored = detail.code_versions[0]?.original_code_stored;
-    setWorkspace((prev) => ({
-      ...prev,
-      activeAnalysis: detail,
-      filename: detail.filename,
-      language: detail.language,
-      code: stored ?? prev.code,
-    }));
-    navigate("/dashboard/reports");
+    setActionError(null);
+    try {
+      const detail = await api.getAnalysis(id);
+      const stored = detail.code_versions[0]?.original_code_stored;
+      setWorkspace((prev) => ({
+        ...prev,
+        activeAnalysis: detail,
+        filename: detail.filename,
+        language: detail.language,
+        code: stored ?? prev.code,
+      }));
+      navigate("/dashboard/reports");
+    } catch (err: any) {
+      setActionError(err?.message || "Failed to load analysis report");
+    }
+  };
+
+  const handleDownload = async (id: number) => {
+    setActionError(null);
+    try {
+      await api.downloadReport(id, "pdf");
+    } catch (err: any) {
+      setActionError(err?.message || "Failed to download PDF report");
+    }
   };
 
   const deleteItem = async (id: number) => {
-    await api.deleteHistoryItem(id);
-    await queryClient.invalidateQueries({ queryKey: ["history-list"] });
-    await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    setActionError(null);
+    try {
+      await api.deleteHistoryItem(id);
+      await queryClient.invalidateQueries({ queryKey: ["history-list"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    } catch (err: any) {
+      setActionError(err?.message || "Failed to delete analysis");
+    }
   };
 
   const clearAll = async () => {
-    await api.clearHistory();
-    await queryClient.invalidateQueries({ queryKey: ["history-list"] });
-    await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    setActionError(null);
+    try {
+      await api.clearHistory();
+      await queryClient.invalidateQueries({ queryKey: ["history-list"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    } catch (err: any) {
+      setActionError(err?.message || "Failed to clear history");
+    }
   };
 
   return (
@@ -60,6 +85,8 @@ export function HistoryPage() {
           </Button>
         )}
       </div>
+
+      <ErrorBanner message={actionError || (queryError as Error)?.message || null} />
 
       <Card className="grid gap-3 p-4 md:grid-cols-3">
         <div className="relative">
@@ -140,7 +167,7 @@ export function HistoryPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => api.downloadReport(item.id, "pdf")}
+                        onClick={() => void handleDownload(item.id)}
                       >
                         <FileDown className="h-3.5 w-3.5" /> PDF
                       </Button>

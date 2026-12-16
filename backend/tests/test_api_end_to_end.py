@@ -47,3 +47,59 @@ def test_database_url_normalization_for_render_postgres():
 
     s3 = Settings(DATABASE_URL="sqlite:///./local.db")
     assert s3.DATABASE_URL == "sqlite:///./local.db"
+
+
+def test_cors_origin_normalization_and_production_origin():
+    from starlette.middleware.cors import CORSMiddleware
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.config import Settings
+
+    s_prod = Settings(
+        APP_ENV="production",
+        CORS_ORIGINS=' "http://localhost:5173/", * , https://ai-code-guardian-pink.vercel.app/ ',
+        FRONTEND_URL="https://ai-code-guardian-pink.vercel.app/",
+    )
+    assert "*" not in s_prod.cors_origin_list
+    assert "https://ai-code-guardian-pink.vercel.app" in s_prod.cors_origin_list
+    assert "http://localhost:5173" in s_prod.cors_origin_list
+
+    # Even if CORS_ORIGINS only lists localhost in Render Dashboard, production exact origin is allowed
+    s_default = Settings(APP_ENV="production", CORS_ORIGINS="http://localhost:5173")
+    assert "https://ai-code-guardian-pink.vercel.app" in s_default.cors_origin_list
+
+    tmp_app = FastAPI()
+    tmp_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=s_default.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @tmp_app.post("/api/auth/register")
+    def _ok():
+        return {"ok": True}
+
+    tc = TestClient(tmp_app)
+    allowed = tc.options(
+        "/api/auth/register",
+        headers={
+            "Origin": "https://ai-code-guardian-pink.vercel.app",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert allowed.status_code == 200
+    assert allowed.headers.get("access-control-allow-origin") == "https://ai-code-guardian-pink.vercel.app"
+    assert allowed.headers.get("access-control-allow-credentials") == "true"
+
+    blocked = tc.options(
+        "/api/auth/register",
+        headers={
+            "Origin": "https://untrusted.example.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert blocked.status_code == 400
+    assert blocked.headers.get("access-control-allow-origin") is None

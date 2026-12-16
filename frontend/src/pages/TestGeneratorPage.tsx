@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Download, FlaskConical } from "lucide-react";
-import { Badge, Button, Card, Input } from "@/components/ui/Primitives";
+import { Badge, Button, Card, ErrorBanner, Input } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 import type { TestGenerateResponse } from "@/types";
@@ -10,9 +10,11 @@ export function TestGeneratorPage() {
   const [targetFunction, setTargetFunction] = useState("");
   const [res, setRes] = useState<TestGenerateResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const generate = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await api.generateTests({
         code: workspace.code,
@@ -21,6 +23,8 @@ export function TestGeneratorPage() {
         target_function: targetFunction || undefined,
       });
       setRes(data);
+    } catch (err: any) {
+      setError(err?.message || "Test generation failed");
     } finally {
       setLoading(false);
     }
@@ -60,6 +64,8 @@ export function TestGeneratorPage() {
           </Button>
         </div>
       </div>
+
+      <ErrorBanner message={error} />
 
       {res && (
         <div className="space-y-5">

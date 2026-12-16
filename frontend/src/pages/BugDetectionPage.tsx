@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Filter, Play, Wand2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { CodeEditorPane } from "@/components/CodeEditorPane";
-import { Badge, Button, Card, Select } from "@/components/ui/Primitives";
+import { Badge, Button, Card, ErrorBanner, Select } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 import { severityColor, sourceLabel } from "@/utils/cn";
@@ -16,6 +16,7 @@ export function BugDetectionPage() {
   const [severityFilter, setSeverityFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const analysis = workspace.activeAnalysis;
   const issues = analysis?.issues || [];
@@ -37,6 +38,7 @@ export function BugDetectionPage() {
 
   const runBugScan = async () => {
     setRunning(true);
+    setError(null);
     try {
       const res = await api.analyzeCode({
         code: workspace.code,
@@ -51,26 +53,33 @@ export function BugDetectionPage() {
         selectedLine: res.issues[0]?.line_number ?? null,
       }));
       await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    } catch (err: any) {
+      setError(err?.message || "Bug detection failed");
     } finally {
       setRunning(false);
     }
   };
 
   const toggleResolve = async (issueId: number, current: boolean) => {
-    const updated = await api.resolveIssue(issueId, !current);
-    if (!analysis) return;
-    setWorkspace((prev) => ({
-      ...prev,
-      activeAnalysis: prev.activeAnalysis
-        ? {
-            ...prev.activeAnalysis,
-            issues: prev.activeAnalysis.issues.map((item) =>
-              item.id === issueId ? updated : item
-            ),
-          }
-        : null,
-    }));
-    await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    setError(null);
+    try {
+      const updated = await api.resolveIssue(issueId, !current);
+      if (!analysis) return;
+      setWorkspace((prev) => ({
+        ...prev,
+        activeAnalysis: prev.activeAnalysis
+          ? {
+              ...prev.activeAnalysis,
+              issues: prev.activeAnalysis.issues.map((item) =>
+                item.id === issueId ? updated : item
+              ),
+            }
+          : null,
+      }));
+      await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    } catch (err: any) {
+      setError(err?.message || "Failed to update issue status");
+    }
   };
 
   return (
@@ -91,6 +100,8 @@ export function BugDetectionPage() {
           </Button>
         </div>
       </div>
+
+      <ErrorBanner message={error} />
 
       {/* Filters */}
       <Card className="flex flex-wrap items-center gap-3 p-4">

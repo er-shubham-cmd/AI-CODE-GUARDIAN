@@ -1,3 +1,4 @@
+import time
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -34,13 +35,31 @@ class GeminiProvider(BaseLLMProvider):
                 "responseMimeType": "application/json",
             },
         }
-        try:
-            with httpx.Client(timeout=settings.AI_REQUEST_TIMEOUT_SECONDS) as client:
-                resp = client.post(url, headers=headers, json=payload)
-        except httpx.TimeoutException as exc:
-            raise AIProviderError("network_error", "Gemini API request timed out.") from exc
-        except httpx.RequestError as exc:
-            raise AIProviderError("network_error", "Network error connecting to Gemini API.") from exc
+        resp: Optional[httpx.Response] = None
+        last_error: Optional[AIProviderError] = None
+        for attempt in range(2):
+            try:
+                with httpx.Client(timeout=settings.AI_REQUEST_TIMEOUT_SECONDS) as client:
+                    resp = client.post(url, headers=headers, json=payload)
+            except httpx.TimeoutException as exc:
+                last_error = AIProviderError("network_error", "Gemini API request timed out.")
+                if attempt == 0:
+                    time.sleep(1.2)
+                    continue
+                raise last_error from exc
+            except httpx.RequestError as exc:
+                last_error = AIProviderError("network_error", "Network error connecting to Gemini API.")
+                if attempt == 0:
+                    time.sleep(1.2)
+                    continue
+                raise last_error from exc
+
+            if resp.status_code in {429, 500, 502, 503, 504} and attempt == 0:
+                time.sleep(1.5)
+                continue
+            break
+
+        assert resp is not None
 
         if resp.status_code in {401, 403}:
             raise AIProviderError("invalid_api_key", "Gemini API key was rejected or lacks permission.")

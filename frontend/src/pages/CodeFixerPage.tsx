@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Languages, MessageSquareCode, Sparkles, Wand2 } from "lucide-react";
 import { DiffComparisonPane } from "@/components/DiffComparisonPane";
-import { Badge, Button, Card, CardHeader, Input, Select } from "@/components/ui/Primitives";
+import { Badge, Button, Card, CardHeader, ErrorBanner, Input, Select } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 import type { ExplainResponse, FixResponse } from "@/types";
@@ -27,10 +27,12 @@ export function CodeFixerPage() {
   const [loadingExplain, setLoadingExplain] = useState(false);
   const [loadingFix, setLoadingFix] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const handleExplain = async () => {
     setLoadingExplain(true);
     setStatusMessage(null);
+    setError(null);
     try {
       const res = await api.explainCode({
         code: workspace.code,
@@ -40,6 +42,8 @@ export function CodeFixerPage() {
         include_bengali: includeBengali,
       });
       setExplainRes(res);
+    } catch (err: any) {
+      setError(err?.message || "Failed to generate explanation");
     } finally {
       setLoadingExplain(false);
     }
@@ -48,6 +52,7 @@ export function CodeFixerPage() {
   const handleFix = async () => {
     setLoadingFix(true);
     setStatusMessage(null);
+    setError(null);
     const firstIssue = workspace.activeAnalysis?.issues[0];
     try {
       const res = await api.fixCode({
@@ -62,6 +67,8 @@ export function CodeFixerPage() {
       setOriginalBackup(res.original_code);
       setFixRes(res);
       setWorkspace((prev) => ({ ...prev, suggestedCode: res.suggested_code }));
+    } catch (err: any) {
+      setError(err?.message || "Failed to generate fix");
     } finally {
       setLoadingFix(false);
     }
@@ -99,6 +106,8 @@ export function CodeFixerPage() {
           <Wand2 className="h-4 w-4" /> {loadingFix ? "Generating & Validating Fix..." : "Generate Validated Fix"}
         </Button>
       </div>
+
+      <ErrorBanner message={error} />
 
       {statusMessage && (
         <div className="rounded-xl border border-accentCyan/40 bg-accentCyan/10 px-4 py-2.5 text-xs text-accentCyan">

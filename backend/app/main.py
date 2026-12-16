@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -36,9 +37,18 @@ app.add_middleware(
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 @app.exception_handler(ValueError)
 async def value_error_handler(_request: Request, exc: ValueError) -> JSONResponse:
     return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled server error: %s", type(exc).__name__)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error."})
 
 
 @app.get("/health", tags=["Health"])

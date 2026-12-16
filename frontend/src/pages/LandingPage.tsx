@@ -41,7 +41,7 @@ const FEATURES = [
   {
     icon: Bug,
     title: "Intelligent Bug Detection",
-    desc: "Detects syntax errors, undefined variables, null risks, infinite loops, and logic flaws across 6 languages using ASTs, compilers, and pattern rules.",
+    desc: "Detects syntax errors, undefined variables, null risks, infinite loops, and logic flaws across 8 languages using ASTs, compilers, and pattern rules.",
   },
   {
     icon: MessageSquareCode,

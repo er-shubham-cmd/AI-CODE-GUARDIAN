@@ -10,6 +10,15 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = BASE_DIR.parent
 
 
+def _normalize_origin(origin: str) -> str:
+    cleaned = origin.strip().strip('"').strip("'").rstrip("/")
+    if not cleaned or cleaned == "*":
+        return ""
+    if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
+        return ""
+    return cleaned
+
+
 class Settings(BaseSettings):
     """Application settings loaded from environment variables and .env files."""
 
@@ -44,6 +53,8 @@ class Settings(BaseSettings):
 
     # CORS
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    FRONTEND_URL: str = ""
+    PRODUCTION_FRONTEND_ORIGIN: str = "https://ai-code-guardian-pink.vercel.app"
 
     # File upload & analysis limits
     MAX_FILE_SIZE_BYTES: int = 524288  # 512 KB
@@ -76,7 +87,20 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        origins: List[str] = []
+        for raw in self.CORS_ORIGINS.split(","):
+            normalized = _normalize_origin(raw)
+            if normalized:
+                origins.append(normalized)
+        if self.FRONTEND_URL:
+            normalized_fe = _normalize_origin(self.FRONTEND_URL)
+            if normalized_fe:
+                origins.append(normalized_fe)
+        if self.APP_ENV.strip().lower() == "production":
+            prod_origin = _normalize_origin(self.PRODUCTION_FRONTEND_ORIGIN)
+            if prod_origin:
+                origins.append(prod_origin)
+        return list(dict.fromkeys(origins))
 
 
 settings = Settings()

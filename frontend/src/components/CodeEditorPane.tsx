@@ -36,6 +36,7 @@ export function CodeEditorPane({
   const monacoRef = useRef<any>(null);
   const decorationsRef = useRef<string[]>([]);
   const [copied, setCopied] = useState(false);
+  const [clipboardNotice, setClipboardNotice] = useState<string | null>(null);
 
   const monacoLanguage =
     LANGUAGE_META[language as SupportedLanguage]?.monacoId || "python";
@@ -69,21 +70,40 @@ export function CodeEditorPane({
   }, [highlightLine, code]);
 
   const handleCopy = async () => {
+    setClipboardNotice(null);
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // ignore clipboard errors in restricted browsers
+      const textarea = document.createElement("textarea");
+      textarea.value = code;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand("copy");
+      textarea.remove();
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      } else {
+        setClipboardNotice("Clipboard copy blocked by browser — select code and press Ctrl+C.");
+      }
     }
   };
 
   const handlePaste = async () => {
+    setClipboardNotice(null);
     try {
       const text = await navigator.clipboard.readText();
-      if (text) onChange(text);
+      if (text) {
+        onChange(text);
+      } else {
+        setClipboardNotice("Clipboard is empty. Copy source code first or paste directly with Ctrl+V.");
+      }
     } catch {
-      // user can paste directly inside Monaco with Ctrl+V
+      setClipboardNotice("Browser blocked clipboard read — click inside the editor and press Ctrl+V.");
     }
   };
 
@@ -132,6 +152,12 @@ export function CodeEditorPane({
           )}
         </div>
       </div>
+
+      {clipboardNotice && (
+        <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+          {clipboardNotice}
+        </div>
+      )}
 
       <Editor
         height={height}

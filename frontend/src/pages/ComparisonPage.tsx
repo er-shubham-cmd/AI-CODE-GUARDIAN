@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { GitCompare, Sparkles } from "lucide-react";
 import { DiffComparisonPane } from "@/components/DiffComparisonPane";
-import { Button, Card } from "@/components/ui/Primitives";
+import { Button, Card, ErrorBanner } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 import type { FixResponse } from "@/types";
@@ -10,6 +10,7 @@ export function ComparisonPage() {
   const { workspace, setWorkspace } = useAuth();
   const [fixRes, setFixRes] = useState<FixResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const storedVersion = workspace.activeAnalysis?.code_versions[0];
   const original = fixRes?.original_code || storedVersion?.original_code_stored || workspace.code;
@@ -18,6 +19,7 @@ export function ComparisonPage() {
 
   const generateComparison = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.fixCode({
         code: workspace.code,
@@ -27,6 +29,8 @@ export function ComparisonPage() {
       });
       setFixRes(res);
       setWorkspace((prev) => ({ ...prev, suggestedCode: res.suggested_code }));
+    } catch (err: any) {
+      setError(err?.message || "Failed to generate comparison");
     } finally {
       setLoading(false);
     }
@@ -47,6 +51,8 @@ export function ComparisonPage() {
           {loading ? "Preparing Diff..." : "Generate & Compare Fix"}
         </Button>
       </div>
+
+      <ErrorBanner message={error} />
 
       {!fixRes && !storedVersion?.suggested_code && !workspace.suggestedCode ? (
         <Card className="p-8 text-center text-xs text-slate-400">

@@ -1,7 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FileDown, FileJson, FileText } from "lucide-react";
-import { Badge, Button, Card, CardHeader } from "@/components/ui/Primitives";
+import { Badge, Button, Card, CardHeader, ErrorBanner } from "@/components/ui/Primitives";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/services/api";
 import { severityColor } from "@/utils/cn";
@@ -9,12 +9,23 @@ import { severityColor } from "@/utils/cn";
 export function ReportsPage() {
   const { workspace } = useAuth();
   const analysisId = workspace.activeAnalysis?.id;
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
-  const { data: report, isLoading } = useQuery({
+  const { data: report, isLoading, error } = useQuery({
     queryKey: ["report", analysisId],
     queryFn: () => api.getReport(analysisId!),
     enabled: Boolean(analysisId),
   });
+
+  const handleDownload = async (format: "pdf" | "json") => {
+    if (!analysisId) return;
+    setDownloadError(null);
+    try {
+      await api.downloadReport(analysisId, format);
+    } catch (err: any) {
+      setDownloadError(err?.message || `Failed to download ${format.toUpperCase()} report`);
+    }
+  };
 
   if (!analysisId) {
     return (
@@ -35,14 +46,16 @@ export function ReportsPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => api.downloadReport(analysisId, "json")}>
+          <Button variant="secondary" onClick={() => void handleDownload("json")}>
             <FileJson className="h-4 w-4" /> Download JSON
           </Button>
-          <Button onClick={() => api.downloadReport(analysisId, "pdf")}>
+          <Button onClick={() => void handleDownload("pdf")}>
             <FileDown className="h-4 w-4" /> Download PDF
           </Button>
         </div>
       </div>
+
+      <ErrorBanner message={downloadError || (error as Error)?.message || null} />
 
       {isLoading || !report ? (
         <div className="text-xs text-slate-400">Generating report preview...</div>
